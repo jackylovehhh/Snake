@@ -1,0 +1,841 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>🐍 贪吃蛇 · 霓虹</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&display=swap');
+
+  body {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    background: #06060f;
+    font-family: 'Orbitron', 'Segoe UI', system-ui, sans-serif;
+    user-select: none;
+    -webkit-user-select: none;
+    overflow: hidden;
+  }
+
+  /* 背景动态光晕 */
+  body::before {
+    content: '';
+    position: fixed;
+    top: -30%; left: -20%;
+    width: 140%; height: 160%;
+    background:
+      radial-gradient(ellipse at 30% 20%, rgba(0, 240, 255, 0.06) 0%, transparent 50%),
+      radial-gradient(ellipse at 70% 70%, rgba(180, 0, 255, 0.05) 0%, transparent 50%),
+      radial-gradient(ellipse at 50% 50%, rgba(255, 45, 85, 0.03) 0%, transparent 60%);
+    pointer-events: none;
+    z-index: 0;
+    animation: bgShift 12s ease-in-out infinite alternate;
+  }
+  @keyframes bgShift {
+    0%   { transform: translate(0, 0) rotate(0deg); }
+    100% { transform: translate(2%, 1%) rotate(2deg); }
+  }
+
+  .game-wrapper {
+    position: relative;
+    z-index: 1;
+    text-align: center;
+  }
+
+  /* ---- 标题 ---- */
+  h1 {
+    font-size: 2.6rem;
+    font-weight: 900;
+    letter-spacing: 8px;
+    margin-bottom: 6px;
+    color: #fff;
+    text-shadow:
+      0 0 10px #00f0ff,
+      0 0 30px #00f0ff,
+      0 0 60px #0088ff,
+      0 0 90px #0066cc;
+  }
+
+  /* ---- 计分板 ---- */
+  .score-board {
+    display: flex;
+    justify-content: center;
+    gap: 48px;
+    margin-bottom: 14px;
+  }
+  .score-item {
+    text-align: center;
+    color: #aab;
+    font-size: 0.75rem;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+  }
+  .score-item .val {
+    font-size: 2rem;
+    font-weight: 700;
+    display: block;
+    line-height: 1.1;
+    transition: transform 0.15s;
+  }
+  .score-item .val.pop { transform: scale(1.35); }
+  #score     { color: #00f0ff; text-shadow: 0 0 12px #00f0ff, 0 0 30px #0088ff; }
+  #highScore { color: #bf00ff; text-shadow: 0 0 12px #bf00ff, 0 0 30px #6600cc; }
+
+  /* ---- 画布 ---- */
+  #canvas {
+    display: block;
+    margin: 0 auto;
+    border-radius: 8px;
+    border: 2px solid rgba(0, 240, 255, 0.4);
+    box-shadow:
+      0 0 20px rgba(0, 240, 255, 0.25),
+      0 0 60px rgba(0, 136, 255, 0.12),
+      inset 0 0 20px rgba(0,0,0,0.5);
+    background: #08081a;
+  }
+
+  /* ---- 操作提示 ---- */
+  .controls {
+    margin-top: 18px;
+    color: #556;
+    font-size: 0.78rem;
+    letter-spacing: 1px;
+  }
+  .controls kbd {
+    display: inline-block;
+    background: rgba(0,240,255,0.08);
+    color: #00f0ff;
+    border: 1px solid rgba(0,240,255,0.25);
+    padding: 3px 9px;
+    border-radius: 4px;
+    font-family: 'Orbitron', monospace;
+    font-size: 0.72rem;
+    margin: 0 2px;
+  }
+
+  /* ---- 游戏结束弹窗 ---- */
+  .game-over-overlay {
+    display: none;
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(4,4,14,0.78);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    justify-content: center;
+    align-items: center;
+    z-index: 10;
+  }
+  .game-over-overlay.show { display: flex; }
+
+  .game-over-card {
+    background: rgba(10,10,30,0.85);
+    border: 1.5px solid rgba(255,45,85,0.5);
+    border-radius: 16px;
+    padding: 42px 56px;
+    text-align: center;
+    box-shadow:
+      0 0 30px rgba(255,45,85,0.2),
+      0 0 80px rgba(255,45,85,0.06),
+      inset 0 1px 0 rgba(255,255,255,0.03);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+  .game-over-card h2 {
+    font-size: 2rem;
+    font-weight: 900;
+    letter-spacing: 6px;
+    color: #ff2d55;
+    text-shadow: 0 0 14px #ff2d55, 0 0 40px #cc0044;
+    margin-bottom: 10px;
+  }
+  .game-over-card .final-score {
+    color: #ccd;
+    font-size: 1.1rem;
+    letter-spacing: 2px;
+    margin-bottom: 28px;
+  }
+  .game-over-card .final-score strong {
+    color: #00f0ff;
+    font-size: 1.5rem;
+    text-shadow: 0 0 10px #00f0ff;
+    margin-left: 4px;
+  }
+  .game-over-card button {
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 700;
+    letter-spacing: 4px;
+    background: transparent;
+    color: #00f0ff;
+    border: 1.5px solid #00f0ff;
+    padding: 12px 38px;
+    font-size: 1rem;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.25s;
+    text-shadow: 0 0 6px #00f0ff;
+    box-shadow: 0 0 12px rgba(0,240,255,0.2);
+  }
+  .game-over-card button:hover {
+    background: rgba(0,240,255,0.1);
+    box-shadow: 0 0 28px rgba(0,240,255,0.45), 0 0 60px rgba(0,136,255,0.2);
+    transform: translateY(-1px);
+  }
+
+  /* ---- 手机方向键 ---- */
+  .mobile-controls { display: none; margin-top: 16px; }
+  .mobile-row { display: flex; justify-content: center; gap: 8px; }
+  .mobile-row + .mobile-row { margin-top: 8px; }
+  .mobile-btn {
+    width: 56px; height: 56px;
+    border-radius: 12px;
+    border: 1.5px solid rgba(0,240,255,0.35);
+    background: rgba(0,240,255,0.06);
+    color: #00f0ff;
+    font-size: 1.3rem;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    text-shadow: 0 0 6px #00f0ff;
+  }
+  .mobile-btn:active {
+    background: rgba(0,240,255,0.2);
+    box-shadow: 0 0 16px rgba(0,240,255,0.4);
+  }
+
+  @media (max-width: 600px) {
+    .mobile-controls { display: block; }
+    h1 { font-size: 1.7rem; letter-spacing: 5px; }
+    .game-over-card { padding: 32px 30px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="game-wrapper">
+  <h1>贪 吃 蛇</h1>
+  <div class="score-board">
+    <div class="score-item">
+      得分
+      <span class="val" id="score">0</span>
+    </div>
+    <div class="score-item">
+      最高分
+      <span class="val" id="highScore">0</span>
+    </div>
+  </div>
+  <canvas id="canvas"></canvas>
+
+  <div class="controls">
+    <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> / <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 移动 &nbsp;·&nbsp; <kbd>空格</kbd> 暂停
+  </div>
+
+  <div class="mobile-controls" id="mobileControls">
+    <div class="mobile-row">
+      <button class="mobile-btn" data-dir="up">▲</button>
+    </div>
+    <div class="mobile-row">
+      <button class="mobile-btn" data-dir="left">◀</button>
+      <button class="mobile-btn" data-dir="down">▼</button>
+      <button class="mobile-btn" data-dir="right">▶</button>
+    </div>
+  </div>
+</div>
+
+<div class="game-over-overlay" id="gameOverOverlay">
+  <div class="game-over-card">
+    <h2>游 戏 结 束</h2>
+    <div class="final-score">最终得分<strong id="finalScore">0</strong></div>
+    <button id="restartBtn">再 来 一 局</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  /* ================================================================
+     CONSTANTS
+     ================================================================ */
+  const COLS      = 20;
+  const ROWS      = 20;
+  const CELL      = 24;          // px per cell
+  const TICK_BASE = 130;         // base ms between logic ticks
+  const MIN_TICK  = 50;          // fastest tick
+
+  /* ---- colours ---- */
+  const C = {
+    bg:        '#08081a',
+    gridDot:   'rgba(0,240,255,0.04)',
+    food:      '#ff2d55',
+    foodGlow:  '#ff2d55',
+    head:      '#00f0ff',
+    headGlow:  '#00f0ff',
+    bodyStart: '#00e5ff',
+    bodyEnd:   '#b300ff',
+    particle: ['#00f0ff','#ff2d55','#ffb800','#b300ff','#00ff88'],
+    textGlow:  '#ffb800',
+  };
+
+  /* ================================================================
+     DOM REFS
+     ================================================================ */
+  const canvas    = document.getElementById('canvas');
+  const ctx       = canvas.getContext('2d');
+  const scoreEl   = document.getElementById('score');
+  const highEl    = document.getElementById('highScore');
+  const finalEl   = document.getElementById('finalScore');
+  const overlay   = document.getElementById('gameOverOverlay');
+
+  canvas.width  = COLS * CELL;
+  canvas.height = ROWS * CELL;
+
+  /* ================================================================
+     STATE
+     ================================================================ */
+  let snake     = [];        // [{x, y}, ...]
+  let prevSnake = [];        // snapshot before last tick (for interpolation)
+  let food      = null;      // {x, y}
+  let dir       = {x:1, y:0};
+  let nextDir   = {x:1, y:0};
+  let score     = 0;
+  let highScore = 0;
+  let running   = false;
+  let paused    = false;
+  let gameOver  = false;
+
+  // timing
+  let lastTickTime  = 0;
+  let tickProgress  = 0;     // 0..1  interpolation factor
+
+  // effects
+  let particles     = [];    // [{x, y, vx, vy, life, maxLife, color, size}]
+  let floatTexts    = [];    // [{x, y, text, life, maxLife}]
+  let screenShake   = 0;     // px
+  let time          = 0;     // running clock (seconds)
+
+  /* ---- load high score ---- */
+  try { highScore = parseInt(localStorage.getItem('snake_neon_high'), 10) || 0; }
+  catch (_) { /* noop */ }
+  highEl.textContent = highScore;
+
+  /* ================================================================
+     HELPERS
+     ================================================================ */
+  const rand  = (a,b) => a + Math.random() * (b - a);
+  const randI = max  => Math.floor(Math.random() * max);
+  const lerp  = (a,b,t) => a + (b - a) * t;
+  const dist  = (x1,y1,x2,y2) => Math.hypot(x2-x1, y2-y1);
+  const pick  = arr => arr[randI(arr.length)];
+
+  /* ================================================================
+     PARTICLES
+     ================================================================ */
+  function spawnParticles(x, y, count, opts={}) {
+    const {
+      speed    = 120,
+      lifeMin  = 0.3,
+      lifeMax  = 0.7,
+      sizeMin  = 1.5,
+      sizeMax  = 4,
+      colors   = C.particle,
+    } = opts;
+    for (let i = 0; i < count; i++) {
+      const angle = rand(0, Math.PI * 2);
+      const spd   = rand(speed * 0.4, speed);
+      particles.push({
+        x, y,
+        vx: Math.cos(angle) * spd,
+        vy: Math.sin(angle) * spd,
+        life:    0,
+        maxLife: rand(lifeMin, lifeMax),
+        color:   pick(colors),
+        size:    rand(sizeMin, sizeMax),
+      });
+    }
+  }
+
+  function spawnDeathParticles() {
+    for (const seg of snake) {
+      const sx = seg.x * CELL + CELL/2;
+      const sy = seg.y * CELL + CELL/2;
+      spawnParticles(sx, sy, 6, {
+        speed: 180, lifeMin: 0.4, lifeMax: 1.0, sizeMin: 2, sizeMax: 5,
+        colors: ['#ff2d55','#ff6b6b','#ffb800','#ff4444','#ffffff'],
+      });
+    }
+  }
+
+  function updateParticles(dt) {
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.life += dt;
+      if (p.life >= p.maxLife) { particles.splice(i,1); continue; }
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= 0.96;
+      p.vy *= 0.96;
+    }
+  }
+
+  function drawParticles() {
+    for (const p of particles) {
+      const alpha = 1 - p.life / p.maxLife;
+      const size  = p.size * (1 - p.life / p.maxLife * 0.5);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = p.color;
+      ctx.shadowColor = p.color;
+      ctx.shadowBlur = size * 3;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, size, 0, Math.PI*2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  /* ================================================================
+     FLOATING TEXT
+     ================================================================ */
+  function spawnFloatText(x, y, text) {
+    floatTexts.push({ x, y, text, life: 0, maxLife: 0.7 });
+  }
+
+  function updateFloatTexts(dt) {
+    for (let i = floatTexts.length - 1; i >= 0; i--) {
+      const ft = floatTexts[i];
+      ft.life += dt;
+      if (ft.life >= ft.maxLife) { floatTexts.splice(i,1); continue; }
+      ft.y -= 70 * dt;  // float upward
+    }
+  }
+
+  function drawFloatTexts() {
+    for (const ft of floatTexts) {
+      const t   = ft.life / ft.maxLife;
+      const alpha = 1 - t;
+      const scale = 1 + t * 0.4;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = C.textGlow;
+      ctx.font = `bold ${Math.round(15*scale)}px "Orbitron", monospace`;
+      ctx.textAlign = 'center';
+      ctx.shadowColor = C.textGlow;
+      ctx.shadowBlur = 10;
+      ctx.fillText(ft.text, ft.x, ft.y);
+      ctx.restore();
+    }
+  }
+
+  /* ================================================================
+     FOOD
+     ================================================================ */
+  function spawnFood() {
+    const occupied = new Set(snake.map(s => `${s.x},${s.y}`));
+    const free = [];
+    for (let x = 0; x < COLS; x++)
+      for (let y = 0; y < ROWS; y++)
+        if (!occupied.has(`${x},${y}`)) free.push({x,y});
+    if (free.length === 0) return null;
+    food = free[randI(free.length)];
+    return food;
+  }
+
+  /* ================================================================
+     GAME INIT
+     ================================================================ */
+  function init() {
+    const mx = Math.floor(COLS/2);
+    const my = Math.floor(ROWS/2);
+    snake = [
+      {x:mx,   y:my},
+      {x:mx-1, y:my},
+      {x:mx-2, y:my},
+    ];
+    prevSnake = snake.map(s => ({...s}));
+    dir      = {x:1, y:0};
+    nextDir  = {x:1, y:0};
+    score    = 0;
+    paused   = false;
+    gameOver = false;
+    particles   = [];
+    floatTexts  = [];
+    screenShake = 0;
+    scoreEl.textContent = '0';
+    overlay.classList.remove('show');
+    spawnFood();
+  }
+
+  /* ================================================================
+     GAME LOGIC TICK  (grid-snapped – called at fixed intervals)
+     ================================================================ */
+  function gameTick() {
+    // snapshot for interpolation
+    prevSnake = snake.map(s => ({x:s.x, y:s.y}));
+
+    dir = {...nextDir};
+
+    const head    = snake[0];
+    const newHead = {x: head.x + dir.x, y: head.y + dir.y};
+
+    // wall collision
+    if (newHead.x < 0 || newHead.x >= COLS || newHead.y < 0 || newHead.y >= ROWS) {
+      return endGame();
+    }
+
+    // self collision  (skip tail if not growing)
+    const willGrow   = food && newHead.x === food.x && newHead.y === food.y;
+    const checkBody  = willGrow ? snake : snake.slice(0, -1);
+    for (const seg of checkBody) {
+      if (seg.x === newHead.x && seg.y === newHead.y) return endGame();
+    }
+
+    // move
+    snake.unshift(newHead);
+
+    // eat?
+    if (food && newHead.x === food.x && newHead.y === food.y) {
+      const fx = food.x * CELL + CELL/2;
+      const fy = food.y * CELL + CELL/2;
+      spawnParticles(fx, fy, 16, {speed:160, colors:['#ff2d55','#ffb800','#ffffff','#ff6b6b']});
+      spawnFloatText(fx, fy - 8, '+10');
+
+      score += 10;
+      scoreEl.textContent = score;
+      // brief pop animation
+      scoreEl.classList.add('pop');
+      setTimeout(() => scoreEl.classList.remove('pop'), 150);
+
+      spawnFood();
+      if (!food) return endGame(); // board full = win
+    } else {
+      snake.pop();
+    }
+  }
+
+  /* ================================================================
+     RENDER  (called every rAF frame, interpolated)
+     ================================================================ */
+  function render(now) {
+    if (!running) return;
+    const dt = Math.min(0.1, now / 1000 - (lastRenderTime || now/1000));
+    lastRenderTime = now / 1000;
+    time += dt;
+
+    const shakeX = screenShake > 0.1 ? rand(-screenShake, screenShake) : 0;
+    const shakeY = screenShake > 0.1 ? rand(-screenShake, screenShake) : 0;
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    ctx.save();
+    ctx.translate(shakeX, shakeY);
+
+    /* -- grid dots -- */
+    for (let gx = 0; gx < COLS; gx++) {
+      for (let gy = 0; gy < ROWS; gy++) {
+        ctx.fillStyle = C.gridDot;
+        ctx.fillRect(gx * CELL + CELL/2 - 0.5, gy * CELL + CELL/2 - 0.5, 1, 1);
+      }
+    }
+
+    /* -- particles (behind snake) -- */
+    updateParticles(dt);
+    drawParticles();
+
+    /* -- food -- */
+    if (food) {
+      const fx = food.x * CELL + CELL/2;
+      const fy = food.y * CELL + CELL/2;
+      const pulse = 1 + Math.sin(time * 5) * 0.18;
+
+      // outer glow
+      ctx.fillStyle = 'rgba(255,45,85,0.18)';
+      ctx.shadowColor = C.foodGlow;
+      ctx.shadowBlur = 24 * pulse;
+      ctx.beginPath();
+      ctx.arc(fx, fy, CELL/2 + 4, 0, Math.PI*2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      // core
+      const grad = ctx.createRadialGradient(fx, fy, 0, fx, fy, CELL/2 * pulse);
+      grad.addColorStop(0, '#ffffff');
+      grad.addColorStop(0.35, '#ff6b8a');
+      grad.addColorStop(1, C.food);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(fx, fy, CELL/2 * pulse - 1.5, 0, Math.PI*2);
+      ctx.fill();
+    }
+
+    /* -- snake  (interpolated) -- */
+    const t = tickProgress;
+    for (let i = 0; i < snake.length; i++) {
+      const seg  = snake[i];
+      const prev = prevSnake[i] || seg;   // new tail segment has no prev
+      const sx   = lerp(prev.x, seg.x, t) * CELL + CELL/2;
+      const sy   = lerp(prev.y, seg.y, t) * CELL + CELL/2;
+      const pad  = 1.2;
+
+      if (i === 0) {
+        /* ---- HEAD ---- */
+        const r = CELL/2 - pad;
+        // rounded rect helper (for compat)
+        function rrect(x,y,w,h,rad) {
+          ctx.beginPath();
+          ctx.moveTo(x+rad,y); ctx.lineTo(x+w-rad,y);
+          ctx.arcTo(x+w,y,x+w,y+h,rad); ctx.lineTo(x+w,y+h-rad);
+          ctx.arcTo(x+w,y+h,x,y+h,rad); ctx.lineTo(x+rad,y+h);
+          ctx.arcTo(x,y+h,x,y,rad); ctx.lineTo(x,y+rad);
+          ctx.arcTo(x,y,x+w,y,rad); ctx.closePath();
+        }
+
+        ctx.fillStyle = C.head;
+        ctx.shadowColor = C.headGlow;
+        ctx.shadowBlur = 16;
+        rrect(sx - r, sy - r, r*2, r*2, 5);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+
+        // inner highlight
+        ctx.fillStyle = '#fff';
+        ctx.shadowBlur = 0;
+        rrect(sx - r + 2.5, sy - r + 2.5, r*2 - 5, r*2 - 5, 3);
+        ctx.fill();
+
+        // eyes
+        const eyeR = 2.8;
+        ctx.fillStyle = '#08081a';
+        let e1x, e1y, e2x, e2y;
+        const off = r * 0.55;
+        if (dir.x === 1)      { e1x=sx+off; e1y=sy-off; e2x=sx+off; e2y=sy+off; }
+        else if (dir.x === -1) { e1x=sx-off; e1y=sy-off; e2x=sx-off; e2y=sy+off; }
+        else if (dir.y === -1) { e1x=sx-off; e1y=sy-off; e2x=sx+off; e2y=sy-off; }
+        else                   { e1x=sx-off; e1y=sy+off; e2x=sx+off; e2y=sy+off; }
+        ctx.beginPath(); ctx.arc(e1x, e1y, eyeR, 0, Math.PI*2); ctx.fill();
+        ctx.beginPath(); ctx.arc(e2x, e2y, eyeR, 0, Math.PI*2); ctx.fill();
+
+      } else {
+        /* ---- BODY ---- */
+        const frac = i / Math.max(snake.length - 1, 1);
+        const r = (CELL/2 - pad) * (1 - frac * 0.28);
+        // interpolate colour
+        const cr = Math.round(lerp(0,    179,  frac));
+        const cg = Math.round(lerp(229,  0,    frac));
+        const cb = Math.round(lerp(255,  255,  frac));
+        const color = `rgb(${cr},${cg},${cb})`;
+
+        ctx.fillStyle = color;
+        ctx.shadowColor = color;
+        ctx.shadowBlur = 7 - frac * 4;
+        ctx.beginPath();
+        ctx.arc(sx, sy, r, 0, Math.PI*2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+      }
+    }
+
+    /* -- float texts -- */
+    updateFloatTexts(dt);
+    drawFloatTexts();
+
+    /* -- screen shake decay -- */
+    if (screenShake > 0.05) screenShake *= 0.88;
+    else screenShake = 0;
+
+    ctx.restore();
+
+    /* -- pause overlay -- */
+    if (paused) {
+      ctx.fillStyle = 'rgba(4,4,16,0.58)';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#00f0ff';
+      ctx.font = 'bold 26px "Orbitron", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.shadowColor = '#00f0ff';
+      ctx.shadowBlur = 14;
+      ctx.fillText('已 暂 停', canvas.width/2, canvas.height/2);
+      ctx.shadowBlur = 0;
+    }
+  }
+
+  let lastRenderTime = 0;
+
+  /* ================================================================
+     MAIN LOOP  (rAF)
+     ================================================================ */
+  function loop(now) {
+    if (!lastTickTime) lastTickTime = now;
+
+    const interval = Math.max(MIN_TICK, TICK_BASE - Math.floor(score / 50) * 8);
+
+    if (running && !paused && !gameOver) {
+      // catch up ticks (capped)
+      let ticks = 0;
+      while (now - lastTickTime >= interval && ticks < 5) {
+        gameTick();
+        lastTickTime += interval;
+        ticks++;
+        if (gameOver) break;
+      }
+      if (now - lastTickTime > interval * 5) lastTickTime = now;
+      tickProgress = Math.min(1, (now - lastTickTime) / interval);
+    }
+
+    render(now);
+    requestAnimationFrame(loop);
+  }
+
+  /* ================================================================
+     END GAME
+     ================================================================ */
+  function endGame() {
+    if (gameOver) return;
+    gameOver = true;
+    running  = false;
+
+    spawnDeathParticles();
+    screenShake = 6;
+    // render one last frame so particles show
+    lastRenderTime = performance.now() / 1000;
+
+    if (score > highScore) {
+      highScore = score;
+      highEl.textContent = highScore;
+      try { localStorage.setItem('snake_neon_high', highScore); }
+      catch (_) { /* noop */ }
+    }
+
+    finalEl.textContent = score;
+    // slight delay for death particles to play
+    setTimeout(() => { if (gameOver) overlay.classList.add('show'); }, 420);
+  }
+
+  /* ================================================================
+     START / RESTART
+     ================================================================ */
+  function start() {
+    init();
+    running  = true;
+    lastTickTime = 0;
+    lastRenderTime = 0;
+  }
+
+  function restart() {
+    start();
+  }
+
+  /* ================================================================
+     INPUT
+     ================================================================ */
+  const KEY_MAP = {
+    arrowup:    {x:0,y:-1}, arrowdown:{x:0,y:1},
+    arrowleft:  {x:-1,y:0}, arrowright:{x:1,y:0},
+    w:{x:0,y:-1}, s:{x:0,y:1}, a:{x:-1,y:0}, d:{x:1,y:0},
+  };
+
+  document.addEventListener('keydown', e => {
+    const k = e.key.toLowerCase();
+
+    if (k in KEY_MAP) {
+      e.preventDefault();
+      const nd = KEY_MAP[k];
+      if (nd.x !== -dir.x || nd.y !== -dir.y) nextDir = nd;
+      return;
+    }
+
+    if (k === ' ' && running) {
+      e.preventDefault();
+      paused = !paused;
+      if (!paused) lastTickTime = 0; // reset catch-up
+      return;
+    }
+
+    if (k === 'enter' && gameOver) {
+      e.preventDefault();
+      restart();
+    }
+  });
+
+  /* ---- touch swipe ---- */
+  let tsX=0, tsY=0;
+  canvas.addEventListener('touchstart', e => {
+    tsX = e.touches[0].clientX;
+    tsY = e.touches[0].clientY;
+    e.preventDefault();
+  }, {passive:false});
+
+  canvas.addEventListener('touchend', e => {
+    const dx = e.changedTouches[0].clientX - tsX;
+    const dy = e.changedTouches[0].clientY - tsY;
+    if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+    const nd = Math.abs(dx) > Math.abs(dy)
+      ? (dx > 0 ? {x:1,y:0} : {x:-1,y:0})
+      : (dy > 0 ? {x:0,y:1} : {x:0,y:-1});
+    if (nd.x !== -dir.x || nd.y !== -dir.y) nextDir = nd;
+  });
+
+  /* ---- mobile buttons ---- */
+  document.getElementById('mobileControls').addEventListener('click', e => {
+    const btn = e.target.closest('.mobile-btn');
+    if (!btn) return;
+    const map = {up:{x:0,y:-1},down:{x:0,y:1},left:{x:-1,y:0},right:{x:1,y:0}};
+    const nd  = map[btn.dataset.dir];
+    if (nd && (nd.x !== -dir.x || nd.y !== -dir.y)) nextDir = nd;
+  });
+
+  /* ---- overlay clicks ---- */
+  document.getElementById('restartBtn').addEventListener('click', restart);
+  overlay.addEventListener('click', e => { if (e.target === overlay) restart(); });
+
+  /* ================================================================
+     BOOT
+     ================================================================ */
+  start();
+  requestAnimationFrame(loop);
+
+  /* ---- keep rendering death particles after game over ---- */
+  function deathOnlyLoop(now) {
+    if (!gameOver) return;
+    const dt = Math.min(0.1, now/1000 - (lastRenderTime || now/1000));
+    lastRenderTime = now/1000;
+
+    const shakeX = screenShake > 0.05 ? rand(-screenShake, screenShake) : 0;
+    const shakeY = screenShake > 0.05 ? rand(-screenShake, screenShake) : 0;
+    if (screenShake > 0.05) screenShake *= 0.85; else screenShake = 0;
+
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    ctx.save();
+    ctx.translate(shakeX, shakeY);
+
+    // grid
+    for (let gx=0;gx<COLS;gx++)
+      for (let gy=0;gy<ROWS;gy++) {
+        ctx.fillStyle = C.gridDot;
+        ctx.fillRect(gx*CELL+CELL/2-.5, gy*CELL+CELL/2-.5, 1, 1);
+      }
+
+    updateParticles(dt);
+    drawParticles();
+    updateFloatTexts(dt);
+    drawFloatTexts();
+    ctx.restore();
+
+    if (particles.length > 0 || screenShake > 0.05) {
+      requestAnimationFrame(deathOnlyLoop);
+    }
+  }
+
+  // hook into endGame to start death render loop (override)
+  const _origEndGame = endGame;
+  endGame = function() {
+    _origEndGame();
+    lastRenderTime = performance.now() / 1000;
+    requestAnimationFrame(deathOnlyLoop);
+  };
+
+})();
+</script>
+</body>
+</html>
